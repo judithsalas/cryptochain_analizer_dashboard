@@ -1,0 +1,22 @@
+services:
+  dashboard:
+    build: .
+    image: cryptochain-analyzer:latest
+    container_name: cryptochain-dashboard
+    ports:
+      - "8501:8501"
+    restart: unless-stopped
+    environment:
+      - STREAMLIT_SERVER_HEADLESS=true
+      - STREAMLIT_BROWSER_GATHERUSAGESTATS=false
+    # Hot reload during development — uncomment to mount source
+    # volumes:
+    #   - ./modules:/app/modules:ro
+    #   - ./api:/app/api:ro
+    #   - ./app.py:/app/app.py:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

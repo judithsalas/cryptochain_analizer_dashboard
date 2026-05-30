@@ -1,0 +1,72 @@
+[project]
+name = "cryptochain-analyzer"
+version = "1.0.0"
+description = "Live Bitcoin cryptographic dashboard with AI anomaly detection"
+authors = [
+    { name = "Judith Salas" }
+]
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+keywords = ["bitcoin", "cryptography", "dashboard", "streamlit", "blockchain"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "Topic :: Security :: Cryptography",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "requests>=2.31",
+    "pandas>=2.1",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "plotly>=5.18",
+    "streamlit>=1.29",
+    "streamlit-autorefresh>=1.0",
+    "scikit-learn>=1.4",
+    "statsmodels>=0.14",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+    "black>=24.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+exclude = [
+    ".git",
+    "__pycache__",
+    "report",
+    "assets",
+]
+
+[tool.ruff.lint]
+# E, W: pycodestyle, F: pyflakes, I: import-sort, B: bugbear, UP: pyupgrade
+select = ["E", "W", "F", "I", "B", "UP"]
+ignore = [
+    "E501",  # line-too-long — handled by formatter
+    "B008",  # function-call-in-default-arg
+    "B905",  # zip-without-strict — benign for fixed-length pairs
+    "F841",  # unused-local — common in Streamlit panel code
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["F401", "F811"]
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311", "py312"]
+include = '\.pyi?$'
+extend-exclude = "report|assets"

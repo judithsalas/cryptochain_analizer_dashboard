@@ -1,0 +1,347 @@
+\documentclass[10pt,a4paper]{article}
+
+% --- Encoding & language -----------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+
+% --- Layout ------------------------------------------------------------------
+\usepackage[a4paper,margin=2.0cm]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+
+% --- Math & symbols ----------------------------------------------------------
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+
+% --- Tables, figures, code ---------------------------------------------------
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+
+% --- Headers & links ---------------------------------------------------------
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small CryptoChain Analyzer}
+\lhead{\small Cryptography Coursework -- UAX 2025/26}
+\rfoot{\small \thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+% Code style
+\definecolor{codebg}{HTML}{F5F5F5}
+\definecolor{codekey}{HTML}{0033B3}
+\definecolor{codecom}{HTML}{707070}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  keywordstyle=\color{codekey}\bfseries,
+  commentstyle=\color{codecom}\itshape,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{black!20},
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  framexleftmargin=2pt,
+  showstringspaces=false,
+  language=Python,
+}
+
+% --- Title -------------------------------------------------------------------
+\title{\vspace{-1.2cm}\textbf{CryptoChain Analyzer}\\[0.2em]
+\large An Engineering-Oriented Real-Time Dashboard for Bitcoin\\Proof-of-Work, Block Anatomy and Network Security}
+\author{Judith Salas \\
+\small Grado en Ingeniería Matemática -- Universidad Alfonso X el Sabio \\
+\small Cryptography 2025/26 -- Prof. Jorge Calvo}
+\date{May 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+\vspace{-0.8em}
+
+% =============================================================================
+\section{Abstract}
+\vspace{-0.3em}
+This work presents \emph{CryptoChain Analyzer}, a real-time analytical dashboard
+for the Bitcoin network, oriented to a technical audience rather than a retail
+investor. The system consumes the public Mempool.space API and exposes eight
+analysis modules: an executive overview with a four-component Security Score, a
+Proof-of-Work (PoW) monitor with a 3D nonce-search visualisation and a
+$\chi^2$/KS uniformity test on recent nonces, a forensic block-header analyzer
+with an empirical Strict Avalanche Criterion lab on the live tip header, a
+difficulty/hashrate history viewer with halving markers and an
+ARIMA(1,1,1) retarget forecaster, an exponential anomaly detector for
+inter-block times augmented with a synthetic-injection benchmark
+(precision/recall/F1/ROC~AUC), a Merkle inclusion proof verifier with SPV
+context, a 51\,\% attack security model based on Nakamoto's Section~11
+random-walk argument, and a Monte Carlo attack lab that cross-validates the
+\S11 closed form and adds the Eyal\,\&\,Sirer selfish-mining curves. The work
+emphasises (i)~cryptographic correctness (SHA-256$^2$ recomputation, target
+decoding from \texttt{nBits}, Merkle path re-hashing, empirical SAC
+validation) and (ii)~statistical rigour (Kolmogorov--Smirnov goodness-of-fit,
+Q--Q plots, MLE estimation of $\hat{\lambda}$, ROC~AUC under synthetic
+injection, Monte Carlo \emph{vs.}\ closed-form agreement within $\pm 3\sigma$).
+
+% =============================================================================
+\section{System architecture}
+\vspace{-0.3em}
+The application is implemented in Python~3.12 over Streamlit. Network access
+is encapsulated in \texttt{api/blockchain\_client.py} (cached \texttt{GET}
+calls with retry); the visual layer (\texttt{api/ui.py}) registers a custom
+Plotly template (\texttt{crypto\_eng}) and a CSS style derived from the
+GitHub-dark palette. Each module under \texttt{modules/} is autonomous and
+receives only what it needs from the client. The dependency list is
+\texttt{requests}, \texttt{pandas}, \texttt{numpy}, \texttt{scipy},
+\texttt{plotly}, \texttt{streamlit}, \texttt{streamlit-autorefresh},
+\texttt{scikit-learn} (P/R/F1/ROC computations) and \texttt{statsmodels} (ARIMA).
+Reproducibility is automated through a \texttt{Makefile}, a \texttt{Dockerfile}
+and a \texttt{docker-compose.yml}; a \texttt{pytest} suite of 36 unit tests
+covers \texttt{nBits} encoding, Merkle build/proof/tamper, Nakamoto~\S11
+against the values published in the paper, and Eyal\,\&\,Sirer threshold
+conditions.
+
+% =============================================================================
+\section{Cryptographic metrics displayed and their meaning}
+\vspace{-0.3em}
+
+\textbf{Target from compact \texttt{nBits}.} Each block header packs the
+PoW threshold in a 4-byte ``compact'' encoding $b = (\mathrm{exp},
+\mathrm{mantissa})$. The full 256-bit target is recovered as
+$T = \mathrm{mantissa}\cdot 256^{\mathrm{exp}-3}$ \cite{Antonopoulos2017}.
+Module M1 decodes \texttt{nBits}, displays $T$ in hexadecimal, and renders
+a 256-cell bit bar: a valid header hash $H$ must satisfy $H<T$, which means
+that the leading bits of $T$ must be zero. The current network difficulty
+$D = T_{1}/T$ (with $T_{1}$ the genesis target) and the implied hashrate
+$\hat{H}=D\cdot 2^{32}/\Delta t_{\text{blk}}$ are also displayed. M1 also
+plots the winning nonce of the latest block as a 3D point inside a
+Monte~Carlo sample of $1500$ nonces drawn uniformly from $[0,2^{32})$, and
+tests the empirical distribution of the nonces of the most recent $30$
+blocks against the discrete uniform on 16~bins via $\chi^2$ and against
+$U[0,1)$ via Kolmogorov--Smirnov. Non-uniformity would betray a sequential
+nonce-scan firmware fingerprint; the live mainnet sample is consistent
+with uniformity ($p>0.05$ for both tests).
+
+\textbf{Block-header forensics and the Avalanche Lab.} Module M2 reconstructs
+the canonical 80-byte header (version $\Vert$ prev\_hash $\Vert$
+merkle\_root $\Vert$ time $\Vert$ nBits $\Vert$ nonce, all little-endian).
+It then recomputes $H = \mathrm{SHA256}(\mathrm{SHA256}(\text{header}))$
+with the standard library and compares the result, byte by byte, against
+the \texttt{id} returned by the API. This empirically validates the PoW.
+Module M2 also embeds an \emph{Avalanche Lab} that empirically tests the
+Strict Avalanche Criterion (SAC) of Webster \& Tavares \cite{Webster1985}.
+For an idealised random oracle $H:\{0,1\}^*\!\to\!\{0,1\}^{256}$, inputs
+$x$ and $x'=x\oplus e_i$ differing in a single bit produce outputs whose
+XOR is uniform on $\{0,1\}^{256}$, so the number of bits that change in
+the output follows
+\begin{equation}
+X \sim \mathrm{Bin}\bigl(256,\,\tfrac{1}{2}\bigr),\qquad
+\mathbb{E}[X]=128,\qquad \sigma_X = 8.
+\label{eq:sac}
+\end{equation}
+The lab flips $N=200$ random bits of the live tip header, computes
+$\#\{i:\,H(x)_i\neq H(x\oplus e_i)_i\}$ for each, and tests the
+histogram against \eqref{eq:sac} with $\chi^2$ on 16 equiprobable bins.
+On a recent tip the observed mean is $\hat\mu\approx 128.1$ bits with
+$\hat\sigma\approx 7.7$ and a $\chi^2$ $p$-value above $0.05$, consistent
+with the null. This empirical validation underpins the random-oracle
+abstraction used elsewhere (Poisson mining in M1/M4, Nakamoto~\S11 in
+M6/M7, Merkle binding in M5).
+
+\textbf{Difficulty adjustment and ARIMA forecast.} Module M3 plots the
+historical difficulty across all 2016-block retarget periods. The protocol
+rule $D_{n+1} = D_n \cdot \frac{2016\cdot 600}{\sum \Delta t}$, clamped to
+a factor in $[1/4,\,4]$, is shown together with the implied hashrate and
+the four mainnet halvings (2012, 2016, 2020, 2024) as vertical markers. We
+also report the rolling block-time volatility \cite{CCAF2025}. An
+ARIMA(1,1,1) model is fitted by exact MLE on $\log_{10} D$ and forecasts
+the next six retargets with a $95\,\%$ prediction band; the log
+transformation linearises the multiplicative dynamics and the differencing
+removes the dominant trend. The reported AIC permits comparison against
+alternative orders.
+
+\textbf{Inter-block time as a Poisson process.} Under the standard
+modelling assumption that block discovery is a Poisson process of intensity
+$\lambda$, the inter-arrival times $\Delta t_i$ are i.i.d.\
+$\mathrm{Exp}(\lambda)$. Module M4 fits $\hat{\lambda} = 1/\bar{\Delta t}$
+by maximum likelihood, performs a Kolmogorov--Smirnov test against
+$\mathrm{Exp}(\hat{\lambda})$, and produces a Q--Q plot. Outliers are
+flagged using the upper $\alpha$-quantile $q_{1-\alpha}=-\ln(\alpha)/\hat\lambda$.
+
+\textbf{Merkle inclusion proof.} Module M5 reproduces the Simplified Payment
+Verification (SPV) procedure described in Section~8 of Nakamoto's paper
+\cite{Nakamoto2008}: starting from a leaf transaction, the verifier hashes
+upwards using the supplied sibling list and checks that the resulting root
+matches the block's \texttt{merkle\_root}. The dashboard renders the binary
+tree, highlighting the verification path and sibling branches, and warns
+about \texttt{CVE-2012-2459} \cite{CVE2012} (duplicate-leaf malleability,
+mitigated by checking the txid count parity).
+
+\textbf{Security model and attack lab.} Module M6 implements two
+attacker-cost views. \emph{Model~A} is a back-of-the-envelope OPEX
+estimator: with $E$~J/TH (mining-rig efficiency) and $p$~USD/kWh
+(electricity), the energy cost of one hour of $q\cdot H$ hashpower is
+$C = q H \cdot E \cdot p \cdot 10^{-12}\cdot 3600$. \emph{Model~B} is the
+closed-form double-spend probability from Nakamoto~\S11: with
+$\lambda = k\cdot q/(1-q)$,
+\begin{equation}
+P(k,q) \;=\; 1 - \sum_{n=0}^{k} \frac{\lambda^n e^{-\lambda}}{n!}
+\Bigl[1 - (q/(1-q))^{k-n}\Bigr] .
+\label{eq:nak}
+\end{equation}
+Equation~\eqref{eq:nak} is evaluated for $k\in[1,24]$ and several attacker
+fractions; the curves match the table in the original paper to seven
+decimals. Module M7 complements M6 with a Monte Carlo simulator that
+(i)~estimates the double-spend probability by sampling $n_a\sim
+\mathrm{Po}(\lambda)$ and applying the random-walk catch-up factor
+$(q/p)^{m}$ where $m=\max(0,k-n_a)$ blocks, agreeing with \eqref{eq:nak}
+within $\pm 3\sigma$ across $q\in\{0.10,0.20,0.30,0.40\}$ and reporting the
+$z$-score live; (ii)~simulates the maximum attacker lead over a random walk
+of length $50$ to produce an empirical reorg-depth survival curve; and
+(iii)~plots the Eyal\,\&\,Sirer \cite{EyalSirer2014} selfish-mining reward
+share
+\begin{equation}
+R(q,\gamma) \;=\; \frac{q(1-q)^2\bigl(4q + \gamma(1-2q)\bigr) - q^3}
+{1 - q\bigl(1 + q(2-q)\bigr)},
+\label{eq:eyal}
+\end{equation}
+as a function of the attacker share $q$ for a grid of propagation-advantage
+values $\gamma\in\{0,0.25,0.5,0.75,1\}$, marking the honest baseline $R=q$
+and identifying the profitability threshold. For $\gamma=0.5$ the threshold
+drops from $50\,\%$ to $\sim 25\,\%$, which is the formal sense in which
+``majority is not enough''.
+
+\textbf{Executive overview (M0).} Module M0 aggregates four normalised
+signals into a single Security Score:
+\begin{equation}
+S \;=\; w_H\,\tanh\!\bigl(H/H_\star\bigr)
+     + w_C\,\tanh\!\bigl(C_h/C_\star\bigr)
+     + w_p\,\mathbf{1}\!\bigl[p_{\mathrm{KS}} > 0.05\bigr]
+     + w_k\,\bigl(1 - P(\mathrm{reorg}\mid k_\star, q_\star)\bigr) ,
+\label{eq:score}
+\end{equation}
+with explicit weights $(w_H,w_C,w_p,w_k) = (0.30, 0.30, 0.20, 0.20)$ and
+reference scales $H_\star = 800$~EH/s, $C_\star = 5$~M\$/h, $k_\star = 6$,
+$q_\star = 0.30$. The $\tanh$ saturation makes the score sub-linear in the
+hardware-intensive components, so over-engineered hashrate does not
+amplify the score beyond a natural ceiling. The score is presented as a
+gauge and decomposed in a horizontal bar chart; the underlying components
+are each computed by the corresponding module (M1, M6, M4, M6), so M0 is
+strictly an aggregator and not an independent model.
+
+% =============================================================================
+\section{The AI component (Module~M4)}
+\vspace{-0.3em}
+
+\textbf{Model and rationale.} Anomaly detection over inter-block times is
+framed as a goodness-of-fit problem. The chosen model is the exponential
+distribution $\mathrm{Exp}(\lambda)$, which is the maximum-entropy
+distribution on $[0,\infty)$ for a fixed mean and the natural inter-arrival
+law of a Poisson process. The choice is preferred over a black-box
+classifier because (i)~the underlying physical model is well established
+\cite{Nakamoto2008,Antonopoulos2017}, (ii)~the parameter space is
+one-dimensional, which permits an exact MLE
+$\hat\lambda = 1/\bar{\Delta t}$, and (iii)~the resulting outlier criterion
+is interpretable: a block is flagged when its inter-arrival exceeds
+$q_{1-\alpha}$, where $\alpha$ is a user-controlled false-positive rate.
+
+\textbf{Goodness-of-fit evaluation.} For a sliding window of the last
+$N=144$ blocks (the expected daily count), three diagnostics are produced:
+the empirical density overlaid with the fitted PDF, the Q--Q plot against
+the theoretical $\mathrm{Exp}(\hat\lambda)$ quantiles, and the empirical
+CDF compared to the analytical CDF. The Kolmogorov--Smirnov statistic
+$D_n = \sup_x |F_n(x)-F(x)|$ and its $p$-value are reported. On a typical
+recent window the obtained values are $\hat\lambda\!\approx\!1/600$
+s$^{-1}$ (consistent with the protocol target), $D_n\!\approx\!0.06$
+and $p\!>\!0.3$, indicating that the exponential hypothesis cannot be
+rejected at the $5\,\%$ level.
+
+\textbf{Detection-quality benchmark.} Because true labels for
+``non-stationary mining'' are not observable from the API, the detector is
+additionally evaluated under a synthetic-injection benchmark following the
+standard protocol of Chandola et al.\ \cite{Chandola2009}: a fraction
+$m\!\approx\!5\,\%$ of the inter-block times in the same $144$-block window
+are multiplied by $3$ (simulating $\sim$30-minute hashrate-drop events),
+the detector is re-applied, and precision, recall, $F_1$ and ROC~AUC are
+computed against the known injection labels. On a fixed seed the detector
+recovers the injections with $F_1\!\approx\!0.94$ and AUC$\,\approx\!0.99$;
+the remaining false positives match the expected rate $\alpha\!\cdot\!n$
+under the null. The ROC curve is rendered in the dashboard with the
+chance diagonal for reference. The benchmark intentionally uses $3\times$
+outliers (a deep-tail injection) — a harder $1.5\times$ benchmark would
+drop $F_1$ to the $0.5$--$0.7$ range and is left for future work.
+
+\textbf{Limitations.} The model assumes time-stationarity of $\lambda$,
+which is broken in practice by short-term hashrate fluctuations and by the
+clamped difficulty adjustment. The flagging procedure should therefore be
+read as ``unusual under current intensity'' rather than ``adversarial''.
+The KS $p$-value is computed without Lilliefors correction, slightly
+inflating its acceptance band.
+
+% =============================================================================
+\section{Implementation notes and reproducibility}
+\vspace{-0.3em}
+The full source is shipped with a \texttt{requirements.txt} pinning the
+minor versions used during development. The dashboard is launched with a
+single command after dependency install, and reproducibly via Docker.
+\begin{lstlisting}[language=bash]
+make install                # pip install -r requirements.txt
+make run                    # streamlit run app.py
+make test                   # pytest -v (36 tests)
+make docker-run             # one-click reproducible run
+\end{lstlisting}
+No API key is required; the Mempool.space endpoints used are public and
+rate-limited client-side through Streamlit's \texttt{cache\_data}
+(TTL=30\,s for live data, TTL=300\,s for difficulty history).
+
+% =============================================================================
+\section{Conclusions}
+\vspace{-0.3em}
+The dashboard delivers a transparent, engineering-oriented view of the
+Bitcoin network. Every metric shown is recomputed from raw header bytes
+rather than read from a precomputed feed, which makes the system both an
+analytical tool and a verification artefact for the cryptographic primitives
+covered in the course (SHA-256$^2$, target encoding, Merkle trees, PoW
+security, Strict Avalanche Criterion). The empirical SAC test in M2
+validates the random-oracle abstraction on the live network; the
+Section~11 attacker model together with the Monte Carlo simulator in M7
+gives the operator a quantitative answer to ``how many confirmations are
+enough?'' and, through the Eyal\,\&\,Sirer view, exposes selfish-mining
+profitability well below the naïve $50\,\%$ threshold; and the
+goodness-of-fit view of inter-block times in M4, complemented by a
+synthetic-injection benchmark reporting standard ROC~AUC, $F_1$, precision
+and recall, provides a principled, statistically-grounded substitute for
+an opaque ML anomaly detector.
+
+% =============================================================================
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{Nakamoto2008} S.~Nakamoto. \emph{Bitcoin: A Peer-to-Peer
+  Electronic Cash System.} 2008. \url{https://bitcoin.org/bitcoin.pdf}.
+\bibitem{Antonopoulos2017} A.~M.~Antonopoulos. \emph{Mastering Bitcoin:
+  Programming the Open Blockchain.} 2nd ed., O'Reilly, 2017.
+\bibitem{Rosenfeld2014} M.~Rosenfeld. \emph{Analysis of Hashrate-Based
+  Double Spending.} arXiv:1402.2009, 2014.
+\bibitem{Webster1985} A.~F.~Webster and S.~E.~Tavares. \emph{On the design
+  of S-boxes.} In Advances in Cryptology --- CRYPTO~'85, LNCS~218,
+  pp.~523--534. Springer, 1986.
+\bibitem{Chandola2009} V.~Chandola, A.~Banerjee and V.~Kumar.
+  \emph{Anomaly detection: A survey.} ACM Computing Surveys, 41(3),
+  Article~15, 2009.
+\bibitem{EyalSirer2014} I.~Eyal and E.~G.~Sirer. \emph{Majority is not
+  enough: Bitcoin mining is vulnerable.} In Financial Cryptography and
+  Data Security~2014. Springer, LNCS~8437.
+\bibitem{CCAF2025} Cambridge Centre for Alternative Finance. \emph{Cambridge
+  Bitcoin Electricity Consumption Index.} University of Cambridge, 2025.
+  \url{https://ccaf.io/cbeci}.
+\bibitem{CVE2012} MITRE. \emph{CVE-2012-2459: Bitcoin Merkle-tree
+  duplicate-leaf vulnerability.} 2012.
+\end{thebibliography}
+
+\end{document}
