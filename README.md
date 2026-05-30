@@ -6,7 +6,7 @@ Reproduces the canonical Bitcoin Core consensus checks — SHA-256² Proof of Wo
 
 All data is fetched live from the public [Mempool.space](https://mempool.space/docs/api/rest) API — nothing is hardcoded.
 
-🔗 **[Live demo](https://bpbuqes3asgukvjfn2knsd.streamlit.app/)**
+🔗 **[Live demo](https://sztqi3ueb8czfxnrt2xyty.streamlit.app/)**
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-app-FF4B4B?logo=streamlit&logoColor=white)
